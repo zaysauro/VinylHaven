@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vinyl Haven — Loja de Vinil &amp; Toca-Discos</title>
+  <meta name="description" content="Vinyl Haven: loja virtual de discos de vinil com toca-discos interativo, som procedural via Web Audio API e estética retrô aconchegante.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <!-- ================= HEADER ================= -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#" id="brandBtn" class="brand" aria-label="Vinyl Haven — início">
+        <span class="brand-disc" aria-hidden="true">
+          <span class="brand-disc-hole"></span>
+        </span>
+        <span class="brand-copy">
+          <span class="brand-name">Vinyl Haven</span>
+          <span class="brand-tag">Sua boutique de vinis &amp; Lo-Fi Lounge</span>
+        </span>
+      </a>
+
+      <div class="header-search">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+        <input type="search" id="searchInput" placeholder="Buscar álbum, artista ou gênero…" autocomplete="off" aria-label="Buscar no catálogo">
+      </div>
+
+      <button id="cartBtn" class="cart-btn" type="button" aria-label="Abrir carrinho">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
+        <span class="cart-btn-label">Carrinho</span>
+        <span id="cartCount" class="cart-count">0</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="container layout">
+
+    <!-- ============ TOCA-DISCOS ============ -->
+    <section class="turntable-section" id="turntable" aria-labelledby="turntableTitle">
+      <h2 id="turntableTitle" class="sr-only">Toca-discos interativo</h2>
+      <div class="turntable-frame wood-texture">
+        <div class="turntable-meta">
+          <span class="tl-status">
+            <span id="powerLed" class="led" aria-hidden="true"></span>
+            <span id="tlModel">Haven Audio T-100</span>
+          </span>
+          <span id="statusDisplay" class="status-pill">PRONTO</span>
+        </div>
+
+        <div id="turntableDropZone">
+          <div id="dropPrompt">
+            <svg class="icon icon-lg icon-dim" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9"></path><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="3"></circle></svg>
+            <p class="drop-title">Arraste um disco aqui</p>
+            <p class="drop-sub">ou clique em “Tocar” em qualquer vinil</p>
+          </div>
+
+          <div class="platter" id="platter">
+            <div class="platter-disc" id="turntableVinyl">
+              <div class="platter-label" id="vinylCenterLabel">
+                <span class="platter-label-hole"></span>
+                <span id="nowPlayingTitle" class="platter-label-title">Nenhum Disco</span>
+                <span id="nowPlayingArtist" class="platter-label-artist">Selecione um álbum</span>
+                <span class="platter-label-meta">STEREO · 33 RPM</span>
+              </div>
+              <span class="platter-pin" aria-hidden="true"></span>
+            </div>
+          </div>
+
+          <div class="tonearm" id="tonearm" aria-hidden="true">
+            <svg viewBox="0 0 100 240" role="img" aria-label="Braço mecânico do toca-discos">
+              <circle cx="28" cy="28" r="22" fill="#2a2a2a" stroke="#444" stroke-width="2"></circle>
+              <circle cx="28" cy="28" r="14" fill="#1a1a1a"></circle>
+              <circle cx="28" cy="28" r="6" fill="#888"></circle>
+              <path d="M 28 28 L 38 120 L 25 185 L 20 200" fill="none" stroke="#d4d4d4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></path>
+              <path d="M 28 28 L 38 120 L 25 185 L 20 200" fill="none" stroke="#888888" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+              <rect x="20" y="10" width="16" height="20" rx="3" fill="#555" stroke="#222"></rect>
+              <g transform="translate(10, 195) rotate(-15)">
+                <rect x="0" y="0" width="14" height="22" rx="2" fill="#d97706"></rect>
+                <rect x="3" y="16" width="8" height="8" fill="#111"></rect>
+                <circle cx="7" cy="6" r="2" fill="#fff" opacity="0.8"></circle>
+              </g>
+            </svg>
+          </div>
+        </div>
+
+        <div class="turntable-controls">
+          <button id="playPauseBtn" class="btn btn-primary" type="button">
+            <svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg>
+            <span id="playText">TOCAR</span>
+          </button>
+
+          <div class="rpm-switch" role="group" aria-label="Velocidade do toca-discos">
+            <button id="rpm33" class="rpm-btn is-active" type="button" data-rpm="33">33 RPM</button>
+            <button id="rpm45" class="rpm-btn" type="button" data-rpm="45">45 RPM</button>
+          </div>
+
+          <div class="volume-control">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"></path><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+            <input id="volumeSlider" type="range" min="0" max="1" step="0.01" value="0.7" aria-label="Volume do toca-discos">
+          </div>
+        </div>
+
+        <div id="audioStatus" class="audio-status">
+          <span class="audio-dot" aria-hidden="true"></span>
+          <p id="audioStatusText">Sintetizador Lo-Fi: aguardando seleção</p>
+          <button id="scratchBtn" class="btn btn-ghost" type="button">⚡ SCRATCH</button>
+        </div>
+      </div>
+
+      <div class="turntable-help">
+        <svg class="icon icon-lg icon-dim" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3z"></path><path d="M19 15c1.49-2 2.73-4.97 2.73-8.02S20.79 5.35 19 3c-.73 2.5-1.97 5.47-2.73 8.02"/></svg>
+        <p><strong>Experiência analógica:</strong> arraste qualquer álbum da estante direto para o prato, ou clique no botão de tocar de um cartão.</p>
+      </div>
+    </section>
+
+    <!-- ============ ESTANTE ============ -->
+    <section class="shelf-section" id="shelf" aria-labelledby="shelfTitle">
+      <div class="shelf-header">
+        <div class="shelf-heading">
+          <h2 id="shelfTitle">Estante de Discos</h2>
+          <p class="shelf-sub">Pressione e arraste a capa para o toca-discos</p>
+        </div>
+        <div id="genreFilters" class="genre-filters" role="group" aria-label="Filtrar catálogo por gênero">
+          <button class="genre-btn is-active" type="button" data-genre="all">Todos</button>
+          <button class="genre-btn" type="button" data-genre="jazz">Jazz &amp; Blues</button>
+          <button class="genre-btn" type="button" data-genre="synthwave">Synthwave</button>
+          <button class="genre-btn" type="button" data-genre="rock">Classic Rock</button>
+          <button class="genre-btn" type="button" data-genre="ambient">Lo-Fi Ambient</button>
+        </div>
+      </div>
+
+      <div id="albumsGrid" class="albums-grid" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p class="footer-brand">Vinyl Haven</p>
+      <p class="footer-note">© 2026 Vinyl Haven · Est. 1974 · Feito com café e vinil</p>
+    </div>
+  </footer>
+
+  <!-- ============ CARRINHO ============ -->
+  <div id="cartOverlay" class="cart-overlay" data-close></div>
+  <aside id="cartDrawer" class="cart-drawer" aria-hidden="true" aria-modal="true" aria-label="Carrinho de compras">
+    <header class="cart-header">
+      <h3 id="cartTitle">Seu Carrinho Vinil</h3>
+      <button id="closeCartBtn" class="icon-btn" type="button" aria-label="Fechar carrinho">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+      </button>
+    </header>
+    <div id="cartItems" class="cart-items"></div>
+    <footer class="cart-footer">
+      <div class="cart-total">
+        <span>Subtotal:</span>
+        <span id="cartSubtotal" class="cart-subtotal">R$ 0,00</span>
+      </div>
+      <p class="cart-ship">Frete grátis com proteção antiestática para todo o Brasil.</p>
+      <button id="checkoutBtn" class="btn btn-primary btn-block" type="button">
+        Finalizar Compra Analógica
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
+      </button>
+    </footer>
+  </aside>
+
+  <!-- ============ TOAST ============ -->
+  <div id="toast" class="toast" role="status">
+    <svg class="icon toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="m8.5 12.5 2.5 2.5 4.5-4.5"></path></svg>
+    <p id="toastMessage">Álbum adicionado!</p>
+  </div>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
