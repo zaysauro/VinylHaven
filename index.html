@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Vinyl Haven — Loja de Vinil &amp; Toca-Discos</title>
-  <meta name="description" content="Vinyl Haven: loja virtual de discos de vinil com toca-discos interativo, som procedural via Web Audio API e estética retrô aconchegante.">
+  <meta name="description" content="Vinyl Haven: loja virtual de discos de vinil com toca-discos interativo, reprodução de MP3, estúdio de capas e estética retrô aconchegante.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -29,6 +29,11 @@
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
         <input type="search" id="searchInput" placeholder="Buscar álbum, artista ou gênero…" autocomplete="off" aria-label="Buscar no catálogo">
       </div>
+
+      <button id="uploadBtn" class="cart-btn upload-btn" type="button" aria-label="Subir um disco com MP3">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="m17 8-5-5-5 5"></path><path d="M12 3v12"></path></svg>
+        <span class="cart-btn-label">Subir Disco</span>
+      </button>
 
       <button id="cartBtn" class="cart-btn" type="button" aria-label="Abrir carrinho">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
@@ -55,24 +60,25 @@
         <div id="turntableDropZone">
           <div id="dropPrompt">
             <svg class="icon icon-lg icon-dim" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9"></path><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="3"></circle></svg>
-            <p class="drop-title">Arraste um disco aqui</p>
+            <p class="drop-title">Arraste um disco ou um MP3 aqui</p>
             <p class="drop-sub">ou clique em “Tocar” em qualquer vinil</p>
           </div>
 
           <div class="platter" id="platter">
             <div class="platter-disc" id="turntableVinyl">
-              <div class="platter-label" id="vinylCenterLabel">
+              <div class="platter-label is-empty" id="vinylCenterLabel">
+                <span class="platter-label-art" id="vinylLabelArt" aria-hidden="true"></span>
                 <span class="platter-label-hole"></span>
                 <span id="nowPlayingTitle" class="platter-label-title">Nenhum Disco</span>
                 <span id="nowPlayingArtist" class="platter-label-artist">Selecione um álbum</span>
-                <span class="platter-label-meta">STEREO · 33 RPM</span>
+                <span class="platter-label-meta" id="labelMeta">STEREO · 33 RPM</span>
               </div>
               <span class="platter-pin" aria-hidden="true"></span>
             </div>
           </div>
 
           <div class="tonearm" id="tonearm" aria-hidden="true">
-            <svg viewBox="0 0 100 240" role="img" aria-label="Braço mecânico do toca-discos">
+            <svg viewBox="0 0 100 240" aria-hidden="true">
               <circle cx="28" cy="28" r="22" fill="#2a2a2a" stroke="#444" stroke-width="2"></circle>
               <circle cx="28" cy="28" r="14" fill="#1a1a1a"></circle>
               <circle cx="28" cy="28" r="6" fill="#888"></circle>
@@ -105,16 +111,22 @@
           </div>
         </div>
 
+        <div class="track-progress" id="trackProgress">
+          <span id="timeCurrent" class="time">0:00</span>
+          <input id="seekSlider" type="range" min="0" max="1000" step="1" value="0" aria-label="Posição da faixa" disabled>
+          <span id="timeTotal" class="time">--:--</span>
+        </div>
+
         <div id="audioStatus" class="audio-status">
           <span class="audio-dot" aria-hidden="true"></span>
-          <p id="audioStatusText">Sintetizador Lo-Fi: aguardando seleção</p>
+          <p id="audioStatusText">Aguardando um disco — suba seu MP3 ou escolha da estante</p>
           <button id="scratchBtn" class="btn btn-ghost" type="button">⚡ SCRATCH</button>
         </div>
       </div>
 
       <div class="turntable-help">
         <svg class="icon icon-lg icon-dim" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3z"></path><path d="M19 15c1.49-2 2.73-4.97 2.73-8.02S20.79 5.35 19 3c-.73 2.5-1.97 5.47-2.73 8.02"/></svg>
-        <p><strong>Experiência analógica:</strong> arraste qualquer álbum da estante direto para o prato, ou clique no botão de tocar de um cartão.</p>
+        <p><strong>Experiência analógica:</strong> arraste qualquer álbum (ou um arquivo MP3 do seu computador) direto para o prato. No celular, segure a capa e arraste. Atalhos: <kbd>Espaço</kbd> toca/pausa, <kbd>←</kbd> <kbd>→</kbd> avançam 5s.</p>
       </div>
     </section>
 
@@ -123,10 +135,11 @@
       <div class="shelf-header">
         <div class="shelf-heading">
           <h2 id="shelfTitle">Estante de Discos</h2>
-          <p class="shelf-sub">Pressione e arraste a capa para o toca-discos</p>
+          <p class="shelf-sub">Pressione e arraste a capa para o toca-discos — ou suba o seu próprio disco</p>
         </div>
         <div id="genreFilters" class="genre-filters" role="group" aria-label="Filtrar catálogo por gênero">
           <button class="genre-btn is-active" type="button" data-genre="all">Todos</button>
+          <button class="genre-btn" type="button" data-genre="mine">Minha Coleção</button>
           <button class="genre-btn" type="button" data-genre="jazz">Jazz &amp; Blues</button>
           <button class="genre-btn" type="button" data-genre="synthwave">Synthwave</button>
           <button class="genre-btn" type="button" data-genre="rock">Classic Rock</button>
@@ -168,12 +181,222 @@
     </footer>
   </aside>
 
+  <!-- ============ MODAL: SUBIR / EDITAR DISCO ============ -->
+  <dialog id="discModal" class="modal" aria-labelledby="discModalTitle">
+    <form id="discForm" class="modal-card disc-form" method="dialog" novalidate>
+      <header class="modal-header">
+        <h3 id="discModalTitle">Subir novo disco</h3>
+        <button class="icon-btn" type="button" data-close-modal aria-label="Fechar">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+        </button>
+      </header>
+
+      <div class="modal-body disc-form-grid">
+        <div class="disc-form-cover">
+          <div class="cover-preview" id="coverPreview">
+            <img id="coverPreviewImg" alt="Prévia da capa do disco">
+            <canvas id="coverPreviewCanvas" width="400" height="400" aria-hidden="true"></canvas>
+            <span class="cover-preview-tag" id="coverPreviewTag">Capa automática</span>
+          </div>
+          <div class="cover-actions">
+            <button type="button" class="btn btn-primary" id="openStudioBtn">🎨 Criar / editar capa</button>
+            <button type="button" class="btn btn-ghost" id="uploadCoverBtn">Enviar imagem</button>
+            <button type="button" class="btn btn-ghost is-hidden" id="useId3CoverBtn">Usar capa do MP3</button>
+            <button type="button" class="btn btn-ghost" id="shuffleCoverBtn">🎲 Outra automática</button>
+          </div>
+          <input type="file" id="coverFileInput" accept="image/*" hidden>
+        </div>
+
+        <div class="disc-form-fields">
+          <label class="audio-drop" id="audioDrop" for="audioFileInput">
+            <svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+            <span class="audio-drop-title" id="audioDropTitle">Escolha ou arraste um arquivo MP3</span>
+            <span class="audio-drop-sub" id="audioDropSub">MP3, M4A, OGG, WAV ou FLAC · fica salvo só no seu navegador</span>
+            <input type="file" id="audioFileInput" accept="audio/*,.mp3,.m4a,.ogg,.oga,.wav,.flac,.aac,.opus" hidden>
+          </label>
+
+          <div class="field">
+            <label for="discTitle">Título do álbum *</label>
+            <input id="discTitle" name="title" type="text" maxlength="80" required autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="discArtist">Artista *</label>
+            <input id="discArtist" name="artist" type="text" maxlength="80" required autocomplete="off">
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="discYear">Ano</label>
+              <input id="discYear" name="year" type="number" min="1900" max="2100" inputmode="numeric">
+            </div>
+            <div class="field">
+              <label for="discGenre">Gênero</label>
+              <select id="discGenre" name="genre">
+                <option value="jazz">Jazz &amp; Blues</option>
+                <option value="synthwave">Synthwave</option>
+                <option value="rock">Classic Rock</option>
+                <option value="ambient">Lo-Fi Ambient</option>
+                <option value="outros" selected>Outros</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="discDesc">Descrição</label>
+            <textarea id="discDesc" name="description" rows="2" maxlength="240" placeholder="Conte algo sobre esse disco…"></textarea>
+          </div>
+          <p class="form-error" id="discFormError" role="alert"></p>
+        </div>
+      </div>
+
+      <footer class="modal-footer">
+        <button type="button" class="btn btn-ghost btn-lg" data-close-modal>Cancelar</button>
+        <button type="submit" class="btn btn-primary btn-lg" id="saveDiscBtn">Salvar e tocar</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ============ MODAL: ESTÚDIO DE CAPAS ============ -->
+  <dialog id="studioModal" class="modal modal-wide" aria-labelledby="studioTitle">
+    <div class="modal-card studio">
+      <header class="modal-header">
+        <h3 id="studioTitle">Estúdio de Capas</h3>
+        <button class="icon-btn" type="button" data-close-modal aria-label="Fechar estúdio">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+        </button>
+      </header>
+
+      <div class="modal-body studio-grid">
+        <div class="studio-stage">
+          <canvas id="studioCanvas" width="720" height="720" aria-label="Prévia da capa"></canvas>
+          <div class="studio-presets" id="studioPresets" role="group" aria-label="Modelos prontos"></div>
+        </div>
+
+        <div class="studio-panel">
+          <div class="studio-tabs" role="tablist">
+            <button type="button" role="tab" class="studio-tab is-active" data-tab="bg">Fundo</button>
+            <button type="button" role="tab" class="studio-tab" data-tab="pattern">Padrão</button>
+            <button type="button" role="tab" class="studio-tab" data-tab="image">Imagem</button>
+            <button type="button" role="tab" class="studio-tab" data-tab="text">Texto</button>
+          </div>
+
+          <section class="studio-pane is-active" data-pane="bg">
+            <div class="field">
+              <label for="sBgType">Tipo de fundo</label>
+              <select id="sBgType" data-key="bgType">
+                <option value="linear">Gradiente linear</option>
+                <option value="radial">Gradiente radial</option>
+                <option value="solid">Cor sólida</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <div class="field"><label for="sColor1">Cor 1</label><input id="sColor1" type="color" data-key="color1"></div>
+              <div class="field"><label for="sColor2">Cor 2</label><input id="sColor2" type="color" data-key="color2"></div>
+            </div>
+            <div class="field"><label for="sAngle">Ângulo <output data-for="angle"></output></label><input id="sAngle" type="range" min="0" max="360" step="1" data-key="angle" data-num></div>
+            <div class="field check"><input id="sFrame" type="checkbox" data-key="frame"><label for="sFrame">Moldura vintage</label></div>
+            <div class="field check"><input id="sWear" type="checkbox" data-key="wear"><label for="sWear">Desgaste de capa antiga</label></div>
+          </section>
+
+          <section class="studio-pane" data-pane="pattern">
+            <div class="field">
+              <label for="sPattern">Padrão</label>
+              <select id="sPattern" data-key="pattern">
+                <option value="none">Nenhum</option>
+                <option value="rings">Sulcos de vinil</option>
+                <option value="sunburst">Raios de sol</option>
+                <option value="stripes">Listras</option>
+                <option value="grid">Grade</option>
+                <option value="dots">Bolinhas</option>
+                <option value="waves">Ondas</option>
+                <option value="circles">Círculos pop</option>
+                <option value="grain">Grão de filme</option>
+              </select>
+            </div>
+            <div class="field"><label for="sPatternColor">Cor do padrão</label><input id="sPatternColor" type="color" data-key="patternColor"></div>
+            <div class="field"><label for="sPatternOpacity">Intensidade <output data-for="patternOpacity"></output></label><input id="sPatternOpacity" type="range" min="0" max="1" step="0.01" data-key="patternOpacity" data-num></div>
+            <div class="field"><label for="sPatternScale">Escala <output data-for="patternScale"></output></label><input id="sPatternScale" type="range" min="0.4" max="2.5" step="0.05" data-key="patternScale" data-num></div>
+          </section>
+
+          <section class="studio-pane" data-pane="image">
+            <div class="studio-image-actions">
+              <button type="button" class="btn btn-primary" id="studioImageBtn">Enviar foto</button>
+              <button type="button" class="btn btn-ghost" id="studioImageClear">Remover</button>
+              <input type="file" id="studioImageInput" accept="image/*" hidden>
+            </div>
+            <p class="hint" id="studioImageHint">Use uma foto sua como base da capa. Arraste a prévia para reposicionar.</p>
+            <div class="field"><label for="sImgZoom">Zoom <output data-for="imageZoom"></output></label><input id="sImgZoom" type="range" min="1" max="3" step="0.01" data-key="imageZoom" data-num></div>
+            <div class="field"><label for="sImgOpacity">Opacidade <output data-for="imageOpacity"></output></label><input id="sImgOpacity" type="range" min="0" max="1" step="0.01" data-key="imageOpacity" data-num></div>
+            <div class="field">
+              <label for="sImgFilter">Filtro</label>
+              <select id="sImgFilter" data-key="imageFilter">
+                <option value="none">Original</option>
+                <option value="grayscale">Preto &amp; branco</option>
+                <option value="sepia">Sépia</option>
+                <option value="duotone">Duotone (usa as cores do fundo)</option>
+                <option value="faded">Desbotado anos 70</option>
+              </select>
+            </div>
+          </section>
+
+          <section class="studio-pane" data-pane="text">
+            <div class="field"><label for="sTitle">Título</label><input id="sTitle" type="text" maxlength="80" data-key="title"></div>
+            <div class="field"><label for="sArtist">Artista</label><input id="sArtist" type="text" maxlength="80" data-key="artist"></div>
+            <div class="field-row">
+              <div class="field">
+                <label for="sFont">Fonte</label>
+                <select id="sFont" data-key="font">
+                  <option value="display">Clássica (Cinzel)</option>
+                  <option value="serif">Elegante (Playfair)</option>
+                  <option value="sans">Moderna (Jakarta)</option>
+                  <option value="mono">Máquina de escrever</option>
+                  <option value="impact">Pôster (Impact)</option>
+                </select>
+              </div>
+              <div class="field"><label for="sTextColor">Cor</label><input id="sTextColor" type="color" data-key="textColor"></div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="sTextPos">Posição</label>
+                <select id="sTextPos" data-key="textPos">
+                  <option value="top">Topo</option>
+                  <option value="center">Centro</option>
+                  <option value="bottom">Base</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="sTextAlign">Alinhamento</label>
+                <select id="sTextAlign" data-key="textAlign">
+                  <option value="left">Esquerda</option>
+                  <option value="center">Centro</option>
+                  <option value="right">Direita</option>
+                </select>
+              </div>
+            </div>
+            <div class="field"><label for="sTextSize">Tamanho <output data-for="textSize"></output></label><input id="sTextSize" type="range" min="0.5" max="1.8" step="0.01" data-key="textSize" data-num></div>
+            <div class="field check"><input id="sUpper" type="checkbox" data-key="uppercase"><label for="sUpper">Caixa alta</label></div>
+            <div class="field check"><input id="sShadow" type="checkbox" data-key="textShadow"><label for="sShadow">Sombra no texto</label></div>
+          </section>
+        </div>
+      </div>
+
+      <footer class="modal-footer">
+        <button type="button" class="btn btn-ghost btn-lg" id="studioRandomBtn">🎲 Surpreenda-me</button>
+        <button type="button" class="btn btn-ghost btn-lg" id="studioDownloadBtn">Baixar PNG</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-ghost btn-lg" data-close-modal>Cancelar</button>
+        <button type="button" class="btn btn-primary btn-lg" id="studioApplyBtn">Usar esta capa</button>
+      </footer>
+    </div>
+  </dialog>
+
   <!-- ============ TOAST ============ -->
   <div id="toast" class="toast" role="status">
     <svg class="icon toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="m8.5 12.5 2.5 2.5 4.5-4.5"></path></svg>
     <p id="toastMessage">Álbum adicionado!</p>
   </div>
 
+  <script src="js/db.js"></script>
+  <script src="js/id3.js"></script>
+  <script src="js/cover-studio.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

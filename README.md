@@ -4,7 +4,7 @@
 
 ### A cozy record store in the browser, with a turntable you can actually play.
 
-Drag an album cover onto the platter, drop the needle, and hear procedural lo-fi with real vinyl crackle, all generated live with the Web Audio API. Zero audio files, zero build step.
+Upload your own MP3s, design a cover for each record in the built-in cover studio, then drag it onto the platter and drop the needle. Store albums play procedural lo-fi; your records play the real file with vinyl warmth and crackle. Zero build step.
 
 [![HTML5](https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white)](index.html)
 [![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white)](css/styles.css)
@@ -17,9 +17,13 @@ Drag an album cover onto the platter, drop the needle, and hear procedural lo-fi
 
 ## ✨ Features
 
-- 🎚️ **Interactive turntable:** play/pause, 33/45 RPM, volume and scratch
-- 🎶 **Procedural sound:** lo-fi music plus vinyl hiss and pops, synthesized in real time
-- 🖱️ **Drag and drop:** drag an album cover onto the platter, or hit "play"
+- 💿 **Play your own MP3s:** upload MP3/M4A/OGG/WAV/FLAC, or drop the file straight onto the turntable. Title, artist, year, genre and embedded cover art are read from the ID3 tags
+- 🎨 **Cover studio:** gradients, 8 patterns (vinyl grooves, sunburst, halftone…), your own photo with zoom/drag/filters (B&W, sepia, duotone, 70s fade), 5 fonts, vintage frame and ring wear, 9 presets, "surprise me", PNG download. Or just upload a finished image
+- 💾 **Your collection persists:** records (audio + cover) are saved in the browser with IndexedDB; edit or delete them any time. Nothing is uploaded to a server
+- 🎚️ **Interactive turntable:** play/pause, seek bar, 33/45 RPM (real pitch shift on MP3s), volume, scratch, spin-up/spin-down motor effect, tonearm that tracks the song position
+- ⌨️ **Keyboard and media keys:** Space to play/pause, ←/→ to seek, plus Media Session (lock screen controls and artwork)
+- 🎶 **Procedural sound:** store albums play lo-fi synthesized in real time with vinyl hiss and pops
+- 🖱️ **Drag and drop:** mouse drag, or long-press and drag on touch screens
 - 🗂️ **Catalog:** 6 fictional albums, genre filters and real-time search
 - 🛒 **Cart:** add/remove items, counter, subtotal, slide-out drawer and checkout
 - 🎨 **Warm aesthetic:** aged paper, wood and amber, built with CSS custom properties and animations
@@ -32,22 +36,33 @@ No build. Just serve the folder (or open `index.html` directly):
 python -m http.server 8080
 ```
 
-Fonts load from Google Fonts. All audio is generated procedurally, with no external files.
+Fonts load from Google Fonts. Store albums are synthesized; your uploaded records stay in your browser's storage.
 
 ## 🧱 Structure
 
 | File | Role |
 |---|---|
-| `index.html` | store layout: header, turntable, shelf, cart, toast |
+| `index.html` | store layout: header, turntable, shelf, cart, upload and cover studio dialogs |
 | `css/styles.css` | theme, layout and animations |
-| `js/app.js` | catalog, Web Audio engine, drag and drop, filters, search and cart |
+| `js/app.js` | catalog, audio engine (MP3 + synth), animation loop, upload form, drag and drop, filters, search and cart |
+| `js/cover-studio.js` | canvas cover renderer (`CoverArt`) and the studio editor (`CoverStudio`) |
+| `js/id3.js` | tiny ID3v2 reader for tags and embedded cover art |
+| `js/db.js` | IndexedDB storage for your records |
+
+### Why it feels smooth
+
+- The platter and tonearm are driven by one `requestAnimationFrame` loop with eased velocity, so the record speeds up, slows down and changes RPM without jumps, and the loop sleeps when nothing moves
+- Store-album notes are scheduled ahead on the audio clock instead of with `setInterval`, and every node is stopped and disconnected after use
+- One delegated listener for the whole shelf, debounced search, and cover previews redrawn at most once per frame
 
 ## 💡 Learn from it
 
 A compact example of:
 
-- Synthesizing music and noise with the **Web Audio API** (oscillators, filters, noise buffers)
-- Native **HTML5 drag and drop**
+- Routing an `<audio>` element through the **Web Audio API** and synthesizing music and noise (oscillators, filters, noise buffers)
+- Drawing images, gradients, patterns and text on **canvas**
+- Storing files offline with **IndexedDB**
+- Native **HTML5 drag and drop** plus a touch fallback
 - Building a full storefront UI in **vanilla JavaScript**, no framework
 
 <div align="center">
