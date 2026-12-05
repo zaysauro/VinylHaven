@@ -54,6 +54,35 @@ function titleFromFilename(name) {
   return name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").replace(/\s{2,}/g, " ").trim();
 }
 
+/** Áudio silencioso usado para "destravar" o <audio> no primeiro toque (iOS/Safari). */
+function silentWavUrl() {
+  const rate = 8000;
+  const samples = rate / 2; // 0,5 s
+  const buf = new ArrayBuffer(44 + samples);
+  const v = new DataView(buf);
+  const str = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, "RIFF"); v.setUint32(4, 36 + samples, true); str(8, "WAVE"); str(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+  str(36, "data"); v.setUint32(40, samples, true);
+  new Uint8Array(buf, 44).fill(128);
+  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+}
+
+/**
+ * Copia um File para um Blob em memória antes de gravar no IndexedDB.
+ * O Safari pode perder o acesso a Files guardados direto ("WebKitBlobResource error").
+ */
+async function materialize(blob, fallbackType) {
+  if (!blob || !(typeof File !== "undefined" && blob instanceof File)) return blob;
+  return new Blob([await blob.arrayBuffer()], { type: blob.type || fallbackType || "" });
+}
+
+function fmtSize(bytes) {
+  if (bytes >= 1073741824) return (bytes / 1073741824).toFixed(1).replace(".", ",") + " GB";
+  return Math.max(0.1, bytes / 1048576).toFixed(1).replace(".", ",") + " MB";
+}
+
 function probeDuration(blob) {
   return new Promise((resolve) => {
     const a = document.createElement("audio");
@@ -62,7 +91,7 @@ function probeDuration(blob) {
     a.preload = "metadata";
     a.onloadedmetadata = () => done(isFinite(a.duration) ? a.duration : 0);
     a.onerror = () => done(-1);
-    setTimeout(() => done(0), 8000);
+    setTimeout(() => done(0), 5000);
     a.src = url;
   });
 }
@@ -104,23 +133,59 @@ class TurntableAudio {
     this.rateAnim = 0;
     this.onEnded = null;
     this.onError = null;
+    this.unlocked = false;
+    this.unlocking = false;
+    this.silentUrl = null;
 
     this.media.addEventListener("ended", () => {
+      if (this.isPriming()) return;
       this.playing = false;
       this.setCrackle(0);
       if (this.onEnded) this.onEnded();
     });
     this.media.addEventListener("error", () => {
+      if (this.isPriming()) return;
       if (this.mode === "mp3" && this.media.src && this.onError) this.onError("Não foi possível tocar esse arquivo de áudio.");
     });
   }
 
   get baseRate() { return this.rpm / 33; }
 
+  isPriming() { return !!this.silentUrl && this.media.src === this.silentUrl; }
+
+  /**
+   * Chamado dentro de um gesto do usuário (toque, clique, tecla).
+   * iOS/Safari só liberam áudio iniciado num gesto; depois disso o mesmo
+   * elemento e o AudioContext ficam liberados para tocar a partir de qualquer código.
+   */
+  unlock() {
+    this.ensure();
+    if (this.unlocked || this.unlocking) return;
+    if (this.media.getAttribute("src")) return; // já tem disco: o play dentro do gesto libera
+    this.unlocking = true;
+    this.silentUrl = this.silentUrl || silentWavUrl();
+    this.media.src = this.silentUrl;
+    const finish = (ok) => {
+      this.unlocking = false;
+      if (ok) this.unlocked = true;
+      if (!this.isPriming()) return;
+      this.media.pause();
+      this.media.removeAttribute("src");
+      this.media.load();
+    };
+    try {
+      const p = this.media.play();
+      if (p && p.then) p.then(() => finish(true), () => finish(false));
+      else finish(true);
+    } catch (err) { finish(false); }
+  }
+
   ensure() {
     if (!this.ctx) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return;
+      // iOS 17+: toca mesmo com a chave de silencioso ligada, como um app de música
+      try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (err) { /* não suportado */ }
       this.ctx = new Ctx();
       this.master = this.ctx.createGain();
       this.master.gain.value = this.volume;
@@ -167,11 +232,12 @@ class TurntableAudio {
       this.crackleGain.connect(this.master);
       noise.start();
     }
-    if (this.ctx.state === "suspended") this.ctx.resume();
+    // "interrupted" acontece no iOS após ligação/alarme
+    if (this.ctx.state !== "running" && this.ctx.state !== "closed") this.ctx.resume().catch(() => {});
   }
 
   setCrackle(level) {
-    if (!this.crackleGain) return;
+    if (!this.crackleGain || !this.ctx) return;
     this.crackleGain.gain.setTargetAtTime(level, this.ctx.currentTime, 0.15);
   }
 
@@ -230,6 +296,7 @@ class TurntableAudio {
       try { this.media.playbackRate = spinUp ? this.baseRate * 0.55 : this.baseRate; } catch (err) { /* ignorar */ }
       try {
         await this.media.play();
+        this.unlocked = true;
       } catch (err) {
         this.playing = false;
         this.setCrackle(0);
@@ -824,8 +891,12 @@ window.addEventListener("dragover", (event) => { if (event.dataTransfer && event
 window.addEventListener("drop", (event) => {
   if (!event.dataTransfer || !event.dataTransfer.files.length) return;
   event.preventDefault();
-  const file = [...event.dataTransfer.files].find(isAudioFile);
-  if (file && !document.querySelector("dialog[open]")) openDiscModal(null, file);
+  if (document.querySelector("dialog[open]")) return;
+  const files = [...event.dataTransfer.files];
+  const backup = files.find(isBackupFile);
+  if (backup) { importCollection(backup); return; }
+  const file = files.find(isAudioFile);
+  if (file) openDiscModal(null, file);
 });
 
 /* ------------------------------ Arrastar no toque (celular/tablet) ------------------------------ */
@@ -995,19 +1066,26 @@ async function handleAudioFile(file) {
   $("audioDropTitle").textContent = file.name;
   $("audioDropSub").textContent = `${(file.size / 1048576).toFixed(1)} MB · lendo informações…`;
 
-  const [tags, duration] = await Promise.all([ID3.read(file), probeDuration(file)]);
-  if (form.audioFile !== file) return; // usuário trocou de arquivo no meio
+  const sizeTxt = `${(file.size / 1048576).toFixed(1).replace(".", ",")} MB`;
+  form.duration = 0;
+  // a duração é lida em paralelo e não trava o formulário (no iOS ela pode só aparecer ao tocar)
+  probeDuration(file).then((duration) => {
+    if (form.audioFile !== file) return;
+    if (duration < 0) {
+      form.audioFile = null;
+      $("audioDrop").classList.remove("has-file");
+      $("audioDropTitle").textContent = "Escolha ou arraste um arquivo MP3";
+      $("audioDropSub").textContent = "MP3, M4A, OGG, WAV ou FLAC";
+      setFormError("Seu navegador não consegue tocar esse formato. Tente um MP3.");
+      return;
+    }
+    form.duration = duration;
+    $("audioDropSub").textContent = `${sizeTxt} · ${duration > 0 ? fmtTime(duration) : "duração aparece ao tocar"} · clique para trocar`;
+  });
 
-  if (duration < 0) {
-    form.audioFile = null;
-    $("audioDrop").classList.remove("has-file");
-    $("audioDropTitle").textContent = "Escolha ou arraste um arquivo MP3";
-    $("audioDropSub").textContent = "MP3, M4A, OGG, WAV ou FLAC";
-    setFormError("Seu navegador não consegue tocar esse formato. Tente um MP3.");
-    return;
-  }
-  form.duration = duration;
-  $("audioDropSub").textContent = `${(file.size / 1048576).toFixed(1)} MB · ${duration > 0 ? fmtTime(duration) : "duração desconhecida"} · clique para trocar`;
+  const tags = await ID3.read(file);
+  if (form.audioFile !== file) return; // usuário trocou de arquivo no meio
+  $("audioDropSub").textContent = `${sizeTxt} · clique para trocar`;
 
   const titleEl = $("discTitle");
   const artistEl = $("discArtist");
@@ -1162,6 +1240,7 @@ form.el.addEventListener("submit", async (event) => {
   if (!title) { setFormError("Dê um título ao disco."); $("discTitle").focus(); return; }
   if (!artist) { setFormError("Informe o artista."); $("discArtist").focus(); return; }
 
+  audio.unlock(); // ainda dentro do gesto do usuário: o disco vai tocar depois de salvar
   form.busy = true;
   $("saveDiscBtn").disabled = true;
   $("saveDiscBtn").textContent = "Salvando…";
@@ -1174,6 +1253,10 @@ form.el.addEventListener("submit", async (event) => {
       coverDesign = Object.assign({}, form.autoDesign, { title, artist });
       coverBlob = await CoverArt.toBlob(coverDesign, 1000);
     }
+    if (coverDesign && coverDesign.imageBlob) {
+      coverDesign = Object.assign({}, coverDesign, { imageBlob: await materialize(coverDesign.imageBlob, "image/jpeg") });
+    }
+    coverBlob = await materialize(coverBlob, "image/jpeg");
     const yearVal = parseInt($("discYear").value, 10);
     const base = form.editing || { id: uid(), createdAt: Date.now() };
     const disc = Object.assign({}, base, {
@@ -1188,7 +1271,7 @@ form.el.addEventListener("submit", async (event) => {
       source: "user",
     });
     if (form.audioFile) {
-      disc.audioBlob = form.audioFile;
+      disc.audioBlob = await materialize(form.audioFile, "audio/mpeg");
       disc.audioName = form.audioFile.name;
     }
 
@@ -1216,6 +1299,7 @@ form.el.addEventListener("submit", async (event) => {
 
     form.dialog.close();
     renderAlbums();
+    updateCollectionBar();
 
     if (wasActive) {
       const wasPlaying = state.isPlaying;
@@ -1264,8 +1348,188 @@ async function deleteDisc(id) {
   if (disc.audioUrl) URL.revokeObjectURL(disc.audioUrl);
   try { await DiscDB.remove(id); } catch (err) { /* sem persistência */ }
   renderAlbums();
+  updateCollectionBar();
   showToast(`"${disc.title}" removido da coleção.`);
 }
+
+/* ------------------------------ Destravar áudio no primeiro gesto (iOS/Safari) ------------------------------ */
+
+(() => {
+  const events = ["pointerdown", "touchend", "keydown"];
+  const handler = () => {
+    audio.unlock();
+    if (audio.unlocked && audio.ctx && audio.ctx.state === "running") events.forEach((e) => document.removeEventListener(e, handler, true));
+  };
+  events.forEach((e) => document.addEventListener(e, handler, true));
+})();
+
+// Se a duração não pôde ser lida no upload (comum no iOS), grava quando o disco tocar
+audio.media.addEventListener("durationchange", () => {
+  const album = audio.album;
+  const d = audio.media.duration;
+  if (!album || album.source !== "user" || album.duration > 0 || !isFinite(d) || d <= 0 || audio.isPriming()) return;
+  album.duration = d;
+  DiscDB.put(toRecord(album)).catch(() => {});
+  const cell = document.querySelector(`.album-card[data-id="${album.id}"] .album-price`);
+  if (cell) cell.innerHTML = `<small>Duração</small>${fmtTime(d)}`;
+  updateCollectionBar();
+});
+
+/* ------------------------------ Exportar / importar coleção ------------------------------ */
+
+const BACKUP_MAGIC = "VHAVEN01";
+const BACKUP_EXT = ".vinylhaven";
+const isBackupFile = (file) => !!file && file.name.toLowerCase().endsWith(BACKUP_EXT);
+
+async function updateCollectionBar() {
+  const n = state.userDiscs.length;
+  const bytes = state.userDiscs.reduce((t, d) => t + (d.audioBlob ? d.audioBlob.size : 0) + (d.coverBlob ? d.coverBlob.size : 0), 0);
+  let text = n ? `Sua coleção: ${n} ${n === 1 ? "disco" : "discos"} · ${fmtSize(bytes)}` : "Sua coleção está vazia — suba um disco ou importe um backup";
+  let warn = false;
+  if (navigator.storage && navigator.storage.estimate) {
+    try {
+      const { usage, quota } = await navigator.storage.estimate();
+      if (quota) {
+        const free = quota - usage;
+        text += ` · ${fmtSize(Math.max(0, free))} livres no navegador`;
+        warn = free < 200 * 1048576 || usage / quota > 0.85;
+      }
+    } catch (err) { /* sem estimativa */ }
+  }
+  if (!state.persistent) text += " · não está sendo salvo (modo privado?)";
+  $("collectionInfo").textContent = text;
+  $("collectionInfo").classList.toggle("is-warning", warn || !state.persistent);
+  $("exportBtn").disabled = n === 0;
+}
+
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+/**
+ * Formato .vinylhaven: "VHAVEN01" + tamanho do cabeçalho (uint32 LE) + cabeçalho JSON + dados.
+ * Os arquivos (áudio, capas, fotos do estúdio) vão em sequência, sem cópia em memória.
+ */
+function exportCollection() {
+  const discs = state.userDiscs;
+  if (!discs.length) return;
+  const parts = [];
+  let offset = 0;
+  const add = (blob) => {
+    if (!blob) return null;
+    const ref = { offset, size: blob.size, type: blob.type || "" };
+    parts.push(blob);
+    offset += blob.size;
+    return ref;
+  };
+  const meta = discs.map((d) => {
+    let design = null;
+    let designImage = null;
+    if (d.coverDesign) {
+      design = Object.assign({}, d.coverDesign);
+      designImage = add(design.imageBlob);
+      delete design.imageBlob;
+    }
+    return {
+      id: d.id, title: d.title, artist: d.artist, year: d.year, genre: d.genre, description: d.description,
+      duration: d.duration, audioName: d.audioName, createdAt: d.createdAt,
+      audio: add(d.audioBlob), cover: add(d.coverBlob), coverDesign: design, designImage,
+    };
+  });
+  const enc = new TextEncoder();
+  const header = enc.encode(JSON.stringify({ format: "vinyl-haven-collection", version: 1, exportedAt: new Date().toISOString(), discs: meta }));
+  const len = new Uint8Array(4);
+  new DataView(len.buffer).setUint32(0, header.length, true);
+  const file = new Blob([enc.encode(BACKUP_MAGIC), len, header, ...parts], { type: "application/octet-stream" });
+  const date = new Date().toISOString().slice(0, 10);
+  downloadBlob(file, `vinyl-haven-colecao-${date}${BACKUP_EXT}`);
+  showToast(`Backup com ${discs.length} ${discs.length === 1 ? "disco" : "discos"} baixado (${fmtSize(file.size)}).`);
+}
+
+let importing = false;
+async function importCollection(file) {
+  if (importing) return;
+  importing = true;
+  $("importBtn").disabled = true;
+  showToast("Importando coleção…");
+  try {
+    const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    if (head.length < 12 || new TextDecoder().decode(head.subarray(0, 8)) !== BACKUP_MAGIC) throw new Error("Esse arquivo não é um backup do Vinyl Haven.");
+    const len = new DataView(head.buffer).getUint32(8, true);
+    if (len <= 0 || len > 20 * 1048576 || 12 + len > file.size) throw new Error("Backup corrompido.");
+    const header = JSON.parse(new TextDecoder().decode(await file.slice(12, 12 + len).arrayBuffer()));
+    if (!header || header.format !== "vinyl-haven-collection" || !Array.isArray(header.discs)) throw new Error("Backup em formato desconhecido.");
+
+    const base = 12 + len;
+    const take = async (ref, kind) => {
+      if (!ref || !(ref.size > 0) || !(ref.offset >= 0) || base + ref.offset + ref.size > file.size) return null;
+      const type = typeof ref.type === "string" && ref.type.startsWith(kind + "/") ? ref.type : "";
+      return new Blob([await file.slice(base + ref.offset, base + ref.offset + ref.size).arrayBuffer()], { type });
+    };
+    const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+
+    let added = 0;
+    let skipped = 0;
+    for (const m of header.discs) {
+      if (!m || typeof m !== "object" || !str(m.title, 80)) { skipped += 1; continue; }
+      const id = typeof m.id === "string" && /^u-[a-z0-9]+$/i.test(m.id) ? m.id : uid();
+      if (state.userDiscs.some((d) => d.id === id)) { skipped += 1; continue; }
+      const audioBlob = await take(m.audio, "audio");
+      if (!audioBlob) { skipped += 1; continue; }
+      const disc = {
+        id,
+        title: str(m.title, 80),
+        artist: str(m.artist, 80) || "Desconhecido",
+        year: Number.isInteger(m.year) ? m.year : null,
+        genre: GENRE_LABELS[m.genre] ? m.genre : "outros",
+        description: str(m.description, 240),
+        duration: Number(m.duration) > 0 ? Number(m.duration) : 0,
+        audioName: str(m.audioName, 200),
+        createdAt: Number(m.createdAt) > 0 ? Number(m.createdAt) : Date.now(),
+        audioBlob,
+        coverBlob: await take(m.cover, "image"),
+        coverDesign: null,
+      };
+      if (m.coverDesign && typeof m.coverDesign === "object") {
+        disc.coverDesign = CoverArt.sanitize(m.coverDesign);
+        disc.coverDesign.imageBlob = await take(m.designImage, "image");
+      }
+      if (!disc.coverBlob) {
+        disc.coverDesign = disc.coverDesign || CoverArt.random({ title: disc.title, artist: disc.artist });
+        disc.coverBlob = await CoverArt.toBlob(disc.coverDesign, 1000);
+      }
+      try { await DiscDB.put(toRecord(disc)); } catch (err) { state.persistent = false; }
+      state.userDiscs.push(hydrateDisc(disc));
+      added += 1;
+    }
+    state.userDiscs.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    renderAlbums();
+    updateCollectionBar();
+    if (added) setFilter("mine");
+    const extra = skipped ? ` (${skipped} já existiam ou estavam incompletos)` : "";
+    showToast(added ? `${added} ${added === 1 ? "disco importado" : "discos importados"}${extra}.` : `Nada novo para importar${extra}.`, !added);
+  } catch (err) {
+    showToast(err instanceof SyntaxError ? "Backup corrompido." : (err.message || "Falha ao importar."), true);
+  } finally {
+    importing = false;
+    $("importBtn").disabled = false;
+  }
+}
+
+$("exportBtn").addEventListener("click", exportCollection);
+$("importBtn").addEventListener("click", () => $("importInput").click());
+$("importInput").addEventListener("change", (event) => {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = "";
+  if (file) importCollection(file);
+});
 
 /* ------------------------------ Carrinho ------------------------------ */
 
@@ -1371,6 +1635,7 @@ async function init() {
   } catch (err) {
     state.persistent = false;
   }
+  updateCollectionBar();
   CoverArt.loadFonts().then(() => { if (form.dialog.open) drawAutoPreview(); });
 }
 

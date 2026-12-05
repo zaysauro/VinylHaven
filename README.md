@@ -20,6 +20,8 @@ Upload your own MP3s, design a cover for each record in the built-in cover studi
 - 💿 **Play your own MP3s:** upload MP3/M4A/OGG/WAV/FLAC, or drop the file straight onto the turntable. Title, artist, year, genre and embedded cover art are read from the ID3 tags
 - 🎨 **Cover studio:** gradients, 8 patterns (vinyl grooves, sunburst, halftone…), your own photo with zoom/drag/filters (B&W, sepia, duotone, 70s fade), 5 fonts, vintage frame and ring wear, 9 presets, "surprise me", PNG download. Or just upload a finished image
 - 💾 **Your collection persists:** records (audio + cover) are saved in the browser with IndexedDB; edit or delete them any time. Nothing is uploaded to a server
+- 📦 **Back up and move your collection:** "Export collection" downloads one `.vinylhaven` file with every record, cover and studio photo; "Import" (or dropping the file on the page) restores it in any browser. The shelf also shows how much space is used and left
+- 📱 **Safari / iPhone ready:** audio is unlocked on the first tap, plays with the silent switch on (iOS 17+), recovers after calls, and files are stored in a way Safari keeps readable
 - 🎚️ **Interactive turntable:** play/pause, seek bar, 33/45 RPM (real pitch shift on MP3s), volume, scratch, spin-up/spin-down motor effect, tonearm that tracks the song position
 - ⌨️ **Keyboard and media keys:** Space to play/pause, ←/→ to seek, plus Media Session (lock screen controls and artwork)
 - 🎶 **Procedural sound:** store albums play lo-fi synthesized in real time with vinyl hiss and pops

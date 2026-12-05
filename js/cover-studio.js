@@ -85,6 +85,24 @@ const CoverArt = (() => {
     return Object.assign({}, DEFAULT, overrides || {});
   }
 
+  /** Aceita só as chaves conhecidas, com o tipo certo (usado ao importar backups). */
+  function sanitize(input) {
+    const out = create();
+    if (!input || typeof input !== "object") return out;
+    for (const key of Object.keys(DEFAULT)) {
+      if (key === "imageBlob") continue;
+      const v = input[key];
+      const def = DEFAULT[key];
+      if (typeof def === "number" && typeof v === "number" && isFinite(v)) out[key] = v;
+      else if (typeof def === "boolean" && typeof v === "boolean") out[key] = v;
+      else if (typeof def === "string" && typeof v === "string") {
+        if (/color|^color\d/i.test(key)) { if (/^#[0-9a-f]{6}$/i.test(v)) out[key] = v; }
+        else out[key] = v.slice(0, 80);
+      }
+    }
+    return out;
+  }
+
   function random(base) {
     const r = Math.random;
     const keep = base ? { title: base.title, artist: base.artist, imageBlob: base.imageBlob || null, imageZoom: base.imageZoom || 1, imageX: base.imageX || 0, imageY: base.imageY || 0 } : {};
@@ -508,7 +526,7 @@ const CoverArt = (() => {
     return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error("Imagem inválida"))), "image/jpeg", 0.88));
   }
 
-  return { PRESETS, create, random, draw, prepare, loadImage, loadFonts, toBlob, squareFromImage, shrinkImage, imageRect, filtered };
+  return { PRESETS, create, sanitize, random, draw, prepare, loadImage, loadFonts, toBlob, squareFromImage, shrinkImage, imageRect, filtered };
 })();
 
 /* ==========================================================================

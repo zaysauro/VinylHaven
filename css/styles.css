@@ -305,6 +305,17 @@ input { font-family: inherit; }
 .genre-btn:hover { border-color: var(--amber-warm); }
 .genre-btn.is-active { background: var(--amber-warm); color: #2b1603; border-color: var(--amber-warm); font-weight: 700; }
 
+.collection-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem;
+  margin: -0.75rem 0 1.25rem; padding: 0.6rem 0.85rem; border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.25); border: 1px solid rgba(217, 119, 6, 0.15);
+}
+.collection-info { margin: 0; font-size: 0.74rem; color: rgba(233, 213, 197, 0.65); }
+.collection-info.is-warning { color: #ffb36b; }
+.collection-actions { display: flex; gap: 0.5rem; }
+.collection-actions .btn { font-family: var(--font-sans); font-size: 0.72rem; letter-spacing: 0.02em; padding: 0.45rem 0.75rem; }
+.collection-actions .icon { width: 14px; height: 14px; }
+.btn-ghost:disabled { opacity: 0.4; cursor: not-allowed; }
 .albums-grid { display: grid; grid-template-columns: 1fr; gap: 1.25rem; }
 .albums-empty { grid-column: 1 / -1; text-align: center; color: rgba(233, 213, 197, 0.55); padding: 3rem 0; }
 @media (min-width: 640px) { .albums-grid { grid-template-columns: repeat(2, 1fr); } }
