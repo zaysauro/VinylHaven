@@ -268,6 +268,7 @@ input { font-family: inherit; }
 }
 .rpm-btn.is-active { background: var(--amber-warm); color: #2b1603; }
 
+.is-ios .volume-control { display: none; }
 .volume-control { display: flex; align-items: center; gap: 0.6rem; }
 .volume-control .icon { width: 16px; height: 16px; color: var(--amber-glow); }
 #volumeSlider { flex: 1; accent-color: var(--amber-warm); height: 4px; background: var(--wood-deep, #1f120a); border-radius: 4px; }

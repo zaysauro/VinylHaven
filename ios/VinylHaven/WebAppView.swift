@@ -52,6 +52,56 @@ final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
 final class WebCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     weak var webView: WKWebView?
     private var exports: [String: (folder: URL, file: URL, handle: FileHandle)] = [:]
+    private var pageReady = false
+    private var pendingOpen: [String] = []
+    private var openObserver: NSObjectProtocol?
+
+    override init() {
+        super.init()
+        openObserver = NotificationCenter.default.addObserver(
+            forName: .vinylHavenOpenFile, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let url = note.object as? URL else { return }
+            MainActor.assumeIsolated { self?.receive(url) }
+        }
+    }
+
+    deinit {
+        if let openObserver { NotificationCenter.default.removeObserver(openObserver) }
+    }
+
+    // MARK: Arquivo aberto em outro app
+
+    /// Copia o arquivo para a pasta temporária e entrega ao site (window.vinylHavenOpenFile).
+    private func receive(_ url: URL) {
+        guard url.isFileURL else { return }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+
+        let token = UUID().uuidString
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("shared-\(token)", isDirectory: true)
+        let copy = folder.appendingPathComponent(url.lastPathComponent)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: url, to: copy)
+        } catch {
+            return
+        }
+        let mime = LocalSchemeHandler.mimeType(for: copy)
+        LocalSchemeHandler.sharedFiles[token] = (copy, mime)
+
+        let args = [
+            "\(LocalSchemeHandler.scheme)://app/shared/\(token)",
+            url.lastPathComponent,
+            mime,
+        ]
+        guard
+            let json = try? JSONSerialization.data(withJSONObject: args),
+            let list = String(data: json, encoding: .utf8)
+        else { return }
+        let js = "window.vinylHavenOpenFile && window.vinylHavenOpenFile(...\(list))"
+        if pageReady { webView?.evaluateJavaScript(js) } else { pendingOpen.append(js) }
+    }
 
     // MARK: Navegação
 
@@ -69,7 +119,14 @@ final class WebCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
         decisionHandler(.allow)
     }
 
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        pageReady = true
+        pendingOpen.forEach { webView.evaluateJavaScript($0) }
+        pendingOpen.removeAll()
+    }
+
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        pageReady = false
         // O iOS pode encerrar o processo da página em segundo plano: recarrega
         webView.load(URLRequest(url: LocalSchemeHandler.startURL))
     }

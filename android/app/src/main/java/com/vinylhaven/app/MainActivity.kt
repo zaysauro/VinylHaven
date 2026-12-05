@@ -1,10 +1,14 @@
 package com.vinylhaven.app
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.OpenableColumns
 import android.graphics.Color
 import android.media.AudioManager
 import android.net.Uri
@@ -26,18 +30,33 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
 import java.io.File
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var webView: WebView
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingExport: File? = null
+    private var pageReady = false
+    private val pendingOpen = mutableListOf<String>()
+    private var askedNotifications = false
+
+    /** Arquivos recebidos de outros apps, servidos ao site em /shared/<token>. */
+    private class SharedFile(val uri: Uri, val name: String, val mime: String)
+    private val sharedFiles = mutableMapOf<String, SharedFile>()
 
     /** O site é servido por https://appassets.androidplatform.net (origem segura: IndexedDB persistente). */
     private val assetLoader by lazy {
         WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/shared/") { token ->
+                val shared = synchronized(sharedFiles) { sharedFiles[token] } ?: return@addPathHandler null
+                runCatching {
+                    WebResourceResponse(shared.mime, null, contentResolver.openInputStream(shared.uri))
+                }.getOrNull()
+            }
             .build()
     }
 
@@ -46,6 +65,8 @@ class MainActivity : ComponentActivity() {
         fileCallback = null
         callback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
     }
+
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     private val saveDocument = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val file = pendingExport ?: return@registerForActivityResult
@@ -87,9 +108,27 @@ class MainActivity : ComponentActivity() {
             webViewClient = AppWebViewClient()
             webChromeClient = AppChromeClient()
             addJavascriptInterface(
-                WebBridge(cacheDir) { file, name, mime -> runOnUiThread { askWhereToSave(file, name, mime) } },
+                WebBridge(
+                    cacheDir,
+                    onFileReady = { file, name, mime -> runOnUiThread { askWhereToSave(file, name, mime) } },
+                    onNowPlaying = { json ->
+                        val np = runCatching { NowPlaying.parse(json) }.getOrNull()
+                        if (np != null) runOnUiThread { onNowPlaying(np) }
+                    },
+                ),
                 "VinylHavenAndroid",
             )
+            // Mantém a página (e o áudio) com prioridade mesmo com o app em segundo plano
+            setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+        }
+
+        PlayerLink.commandHandler = { action, value ->
+            runOnUiThread {
+                webView.evaluateJavascript(
+                    "window.vinylHavenMedia && window.vinylHavenMedia(${JSONObject.quote(action)}, $value)",
+                    null,
+                )
+            }
         }
 
         val root = FrameLayout(this).apply {
@@ -118,6 +157,52 @@ class MainActivity : ComponentActivity() {
 
         if (savedInstanceState != null) webView.restoreState(savedInstanceState)
         if (webView.url == null) webView.loadUrl(START_URL)
+        if (savedInstanceState == null) handleIncoming(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncoming(intent)
+    }
+
+    private fun onNowPlaying(np: NowPlaying) {
+        PlaybackService.onNowPlaying(this, np)
+        // Android 13+: pede uma vez para mostrar a notificação com os controles
+        if (np.isPlaying && !askedNotifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            askedNotifications = true
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    /** "Abrir com Vinyl Haven" / "Compartilhar": entrega o arquivo ao site. */
+    private fun handleIncoming(intent: Intent?) {
+        intent ?: return
+        val uri: Uri = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> if (Build.VERSION.SDK_INT >= 33) {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            }
+            else -> null
+        } ?: return
+        intent.action = null // não reabrir ao girar a tela
+
+        val name = runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "arquivo"
+        val mime = contentResolver.getType(uri) ?: intent.type ?: "application/octet-stream"
+        val token = UUID.randomUUID().toString()
+        synchronized(sharedFiles) { sharedFiles[token] = SharedFile(uri, name, mime) }
+
+        val js = "window.vinylHavenOpenFile && window.vinylHavenOpenFile(" +
+            "${JSONObject.quote("https://$APP_HOST/shared/$token")}, ${JSONObject.quote(name)}, ${JSONObject.quote(mime)})"
+        if (pageReady) webView.evaluateJavascript(js, null) else pendingOpen += js
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -126,6 +211,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        PlayerLink.commandHandler = null
+        if (isFinishing) PlaybackService.stop(this)
         webView.destroy()
         super.onDestroy()
     }
@@ -150,6 +237,12 @@ class MainActivity : ComponentActivity() {
     private inner class AppWebViewClient : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
             assetLoader.shouldInterceptRequest(request.url)
+
+        override fun onPageFinished(view: WebView, url: String) {
+            pageReady = true
+            pendingOpen.forEach { view.evaluateJavascript(it, null) }
+            pendingOpen.clear()
+        }
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url

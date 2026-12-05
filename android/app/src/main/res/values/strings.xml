@@ -6,4 +6,11 @@
     <string name="no_app">Nenhum app disponível para escolher arquivos</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancelar</string>
+    <string name="channel_playback">Reprodução</string>
+    <string name="channel_playback_desc">Controles do disco que está tocando</string>
+    <string name="action_play">Tocar</string>
+    <string name="action_pause">Pausar</string>
+    <string name="action_back10">Voltar 10 segundos</string>
+    <string name="action_fwd10">Avançar 10 segundos</string>
+    <string name="action_close">Fechar</string>
 </resources>

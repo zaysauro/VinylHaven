@@ -58,5 +58,13 @@ const Native = (() => {
     post("finish", {});
   }
 
-  return { platform, saveFile };
+  /** Só o Android precisa disso: no iOS o próprio WebKit usa a Media Session do site. */
+  const hasNowPlaying = !!(android && android.nowPlaying);
+  function nowPlaying(info) {
+    if (hasNowPlaying) {
+      try { android.nowPlaying(JSON.stringify(info)); } catch (err) { /* app antigo */ }
+    }
+  }
+
+  return { platform, saveFile, hasNowPlaying, nowPlaying };
 })();

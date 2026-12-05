@@ -14,6 +14,10 @@ struct VinylHavenApp: App {
         WindowGroup {
             ContentView()
                 .preferredColorScheme(.dark)
+                // "Abrir em Vinyl Haven" (Arquivos, e-mail, WhatsApp…): MP3 ou backup .vinylhaven
+                .onOpenURL { url in
+                    NotificationCenter.default.post(name: .vinylHavenOpenFile, object: url)
+                }
         }
     }
 }
@@ -25,4 +29,8 @@ struct ContentView: View {
             WebAppView()
         }
     }
+}
+
+extension Notification.Name {
+    static let vinylHavenOpenFile = Notification.Name("VinylHavenOpenFile")
 }

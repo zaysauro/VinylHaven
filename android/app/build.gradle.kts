@@ -28,7 +28,7 @@ abstract class CopyWebApp : DefaultTask() {
     fun copy() {
         fs.sync {
             from(webRoot) {
-                include("index.html", "css/**", "js/**", "assets/icon.svg")
+                include("index.html", "css/**", "js/**", "fonts/**", "assets/icon.svg")
             }
             into(outputDir.dir("www"))
         }
@@ -38,7 +38,7 @@ abstract class CopyWebApp : DefaultTask() {
 val webRootDir = rootProject.layout.projectDirectory.dir("..")
 val copyWebApp = tasks.register<CopyWebApp>("copyWebApp") {
     webRoot.set(webRootDir)
-    webFiles.from(fileTree(webRootDir) { include("index.html", "css/**", "js/**", "assets/icon.svg") })
+    webFiles.from(fileTree(webRootDir) { include("index.html", "css/**", "js/**", "fonts/**", "assets/icon.svg") })
 }
 
 android {

@@ -147,7 +147,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# Copia o site da raiz do repositório para dentro do app (pasta www)\nset -e\nWEB=\"${SRCROOT}/..\"\nDEST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/www\"\nrm -rf \"${DEST}\"\nmkdir -p \"${DEST}/assets\"\ncp \"${WEB}/index.html\" \"${DEST}/\"\ncp -R \"${WEB}/css\" \"${WEB}/js\" \"${DEST}/\"\ncp \"${WEB}/assets/icon.svg\" \"${DEST}/assets/\"\n";
+			shellScript = "# Copia o site da raiz do repositório para dentro do app (pasta www)\nset -e\nWEB=\"${SRCROOT}/..\"\nDEST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/www\"\nrm -rf \"${DEST}\"\nmkdir -p \"${DEST}/assets\"\ncp \"${WEB}/index.html\" \"${DEST}/\"\ncp -R \"${WEB}/css\" \"${WEB}/js\" \"${WEB}/fonts\" \"${DEST}/\"\ncp \"${WEB}/assets/icon.svg\" \"${DEST}/assets/\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

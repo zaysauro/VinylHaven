@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
 class WebBridge(
     private val cacheDir: File,
     private val onFileReady: (file: File, name: String, mime: String) -> Unit,
+    private val onNowPlaying: (json: String) -> Unit,
 ) {
     private class Pending(val file: File, val name: String, val mime: String)
 
@@ -38,6 +39,12 @@ class WebBridge(
     fun finish(id: String) {
         val p = pending.remove(id) ?: return
         onFileReady(p.file, p.name, p.mime)
+    }
+
+    /** Estado do player (título, capa, posição…) para a notificação de mídia. */
+    @JavascriptInterface
+    fun nowPlaying(json: String) {
+        onNowPlaying(json)
     }
 
     private fun sanitize(name: String): String {

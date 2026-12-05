@@ -9,6 +9,9 @@ final class LocalSchemeHandler: NSObject, WKURLSchemeHandler {
     static let scheme = "vinylhaven"
     static let startURL = URL(string: "vinylhaven://app/index.html")!
 
+    /// Arquivos recebidos de outros apps, servidos em vinylhaven://app/shared/<token>
+    static var sharedFiles: [String: (url: URL, mime: String)] = [:]
+
     private let root: URL = Bundle.main.resourceURL!
         .appendingPathComponent("www", isDirectory: true)
         .standardizedFileURL
@@ -20,24 +23,40 @@ final class LocalSchemeHandler: NSObject, WKURLSchemeHandler {
         }
         var path = url.path
         if path.isEmpty || path == "/" { path = "/index.html" }
+
+        if path.hasPrefix("/shared/") {
+            let token = String(path.dropFirst("/shared/".count))
+            guard let shared = Self.sharedFiles[token],
+                  let data = try? Data(contentsOf: shared.url, options: .mappedIfSafe) else {
+                respond(task, url: url, status: 404, data: Data(), mime: "text/plain")
+                return
+            }
+            respond(task, url: url, status: 200, data: data, mime: shared.mime)
+            return
+        }
+
         let fileURL = root.appendingPathComponent(String(path.dropFirst())).standardizedFileURL
 
         // Só entrega arquivos de dentro da pasta www
         guard fileURL.path.hasPrefix(root.path + "/"), let data = try? Data(contentsOf: fileURL) else {
-            let response = HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: [:])!
-            task.didReceive(response)
-            task.didReceive(Data())
-            task.didFinish()
+            respond(task, url: url, status: 404, data: Data(), mime: "text/plain")
             return
         }
+        respond(task, url: url, status: 200, data: data, mime: Self.mimeType(for: fileURL))
+    }
 
-        let mime = UTType(filenameExtension: fileURL.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+    static func mimeType(for file: URL) -> String {
+        if file.pathExtension.lowercased() == "woff2" { return "font/woff2" }
+        return UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+    }
+
+    private func respond(_ task: WKURLSchemeTask, url: URL, status: Int, data: Data, mime: String) {
         let headers = [
             "Content-Type": mime,
             "Content-Length": String(data.count),
             "Cache-Control": "no-cache",
         ]
-        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
         task.didReceive(response)
         task.didReceive(data)
         task.didFinish()

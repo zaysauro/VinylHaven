@@ -23,6 +23,9 @@ Upload your own MP3s, design a cover for each record in the built-in cover studi
 - 📦 **Back up and move your collection:** "Export collection" downloads one `.vinylhaven` file with every record, cover and studio photo; "Import" (or dropping the file on the page) restores it in any browser. The shelf also shows how much space is used and left
 - 📱 **Safari / iPhone ready:** audio is unlocked on the first tap, plays with the silent switch on (iOS 17+), recovers after calls, and files are stored in a way Safari keeps readable
 - 🎚️ **Interactive turntable:** play/pause, seek bar, 33/45 RPM (real pitch shift on MP3s), volume, scratch, spin-up/spin-down motor effect, tonearm that tracks the song position
+- 🔒 **Keeps playing in the background (apps):** on Android a notification and the lock screen show the record and cover, with play/pause, ±10 s and a seek bar; headphone buttons work too. On iPhone the music keeps playing with the screen locked and shows on the lock screen
+- 📂 **"Open with Vinyl Haven" (apps):** open an MP3 from Files, e-mail or WhatsApp and it becomes a new record; open a `.vinylhaven` backup and the collection is imported
+- 🔤 **Works offline:** fonts are bundled with the site (`fonts/`), nothing is loaded from other servers
 - ⌨️ **Keyboard and media keys:** Space to play/pause, ←/→ to seek, plus Media Session (lock screen controls and artwork)
 - 🎶 **Procedural sound:** store albums play lo-fi synthesized in real time with vinyl hiss and pops
 - 🖱️ **Drag and drop:** mouse drag, or long-press and drag on touch screens
@@ -38,7 +41,17 @@ No build. Just serve the folder (or open `index.html` directly):
 python -m http.server 8080
 ```
 
-Fonts load from Google Fonts. Store albums are synthesized; your uploaded records stay in your browser's storage.
+Fonts are bundled in `fonts/` (SIL Open Font License, see `fonts/OFL.txt`). Store albums are synthesized; your uploaded records stay in your browser's storage.
+
+## ✅ Tests
+
+```bash
+npm install
+npx playwright install chromium
+npm test
+```
+
+`tests/e2e.js` opens the site in Chromium and checks, end to end: loading with no errors and no outside requests, ID3 tags, the cover studio, MP3 playback, seek, 45 RPM, editing, saving across reloads, export and import into a fresh browser, deleting, the touch drag on a phone-sized screen, and the Android/iOS bridges (file saving byte by byte, the playback notification and its buttons, "Open with"). CI runs it on every push.
 
 ## 📱 Android and iPhone apps
 
@@ -48,20 +61,20 @@ The same turntable also ships as native apps that wrap the site, so your collect
 
 - **Ready to install:** [`dist/VinylHaven.apk`](dist/VinylHaven.apk). Copy it to the phone, open it and allow "install unknown apps" when asked. Android 8.0 or newer
 - **Build it yourself:** `cd android && ./gradlew assembleRelease` (needs JDK 17+ and the Android SDK). The APK lands in `android/app/build/outputs/apk/release/`
-- Kotlin + WebView, served from `https://appassets.androidplatform.net` so storage is persistent. Uploads use the Android file picker, "Export collection" and "Download PNG" open "Save to…", the back button closes dialogs and then sends the app to the background so the music keeps playing
+- Kotlin + WebView, served from `https://appassets.androidplatform.net` so storage is persistent. Uploads use the Android file picker, "Export collection" and "Download PNG" open "Save to…", the back button closes dialogs and then sends the app to the background. A foreground service (`PlaybackService`) with a `MediaSession` keeps the music going and powers the notification and lock-screen controls (Android 13+ asks for notification permission the first time you play)
 - The APK is signed with `android/app/sideload.keystore`, a key kept **public on purpose** so newer APKs install over older ones. To publish on Google Play, create your own key and change `signingConfigs` in `android/app/build.gradle.kts`
 
 ### iPhone / iPad (Swift)
 
 - Open `ios/VinylHaven.xcodeproj` in **Xcode 16 or newer**, pick your Apple ID under *Signing & Capabilities → Team*, plug in the iPhone and press Run. A free Apple ID works for your own device (the app expires after 7 days; a paid developer account removes that limit and allows TestFlight / App Store)
-- SwiftUI + WKWebView, iOS 16+. The site is served from `vinylhaven://app/` so storage is persistent; audio uses the "playback" session so it plays with the silent switch on; exports open the share sheet ("Save to Files", AirDrop…)
+- SwiftUI + WKWebView, iOS 16+. The site is served from `vinylhaven://app/` so storage is persistent; audio uses the "playback" session so it plays with the silent switch on; exports open the share sheet ("Save to Files", AirDrop…); background audio is enabled. On iPhone the record's audio is played directly by the system (iOS pauses Web Audio in the background), so the volume slider is hidden: use the phone's volume buttons
 - iOS only installs apps signed with an Apple account, so there is no ready-to-install file for iPhone like the APK
 
 ### Automatic builds
 
-`.github/workflows/apps.yml` builds both apps on every push: the APK on Linux and the iOS app on macOS (simulator build plus an unsigned `.ipa`). Download them from the run's *Artifacts*. Pushing a tag such as `v1.0.0` also creates a GitHub Release with the APK and the unsigned `.ipa`.
+`.github/workflows/apps.yml` runs the tests and builds both apps on every push: the APK on Linux and the iOS app on macOS (simulator build plus an unsigned `.ipa`). Download them from the run's *Artifacts*. Pushing a tag such as `v1.0.0` also creates a GitHub Release with the APK and the unsigned `.ipa`.
 
-Both apps copy `index.html`, `css/`, `js/` and `assets/icon.svg` from the repository root at build time, so a change to the site reaches the apps on the next build. `dist/VinylHaven.apk` is a snapshot: rebuild and replace it after changing the site.
+Both apps copy `index.html`, `css/`, `js/`, `fonts/` and `assets/icon.svg` from the repository root at build time, so a change to the site reaches the apps on the next build. `dist/VinylHaven.apk` is a snapshot: rebuild and replace it after changing the site.
 
 ## 🧱 Structure
 
@@ -73,12 +86,14 @@ Both apps copy `index.html`, `css/`, `js/` and `assets/icon.svg` from the reposi
 | `js/cover-studio.js` | canvas cover renderer (`CoverArt`) and the studio editor (`CoverStudio`) |
 | `js/id3.js` | tiny ID3v2 reader for tags and embedded cover art |
 | `js/db.js` | IndexedDB storage for your records |
-| `js/native.js` | bridge to the Android and iOS apps (saving files) |
+| `js/native.js` | bridge to the Android and iOS apps (saving files, now-playing info) |
+| `css/fonts.css`, `fonts/` | bundled web fonts |
+| `tests/` | end-to-end tests (Playwright) and their sample MP3 |
 | `assets/` | app icon (SVG for the site, 1024 px PNG for iOS) |
 | `android/` | Android app (Kotlin, Gradle) |
 | `ios/` | iPhone/iPad app (Swift, Xcode) |
 | `dist/VinylHaven.apk` | ready-to-install Android build |
-| `.github/workflows/apps.yml` | CI that builds both apps |
+| `.github/workflows/apps.yml` | CI that runs the tests and builds both apps |
 
 ### Why it feels smooth
 

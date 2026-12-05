@@ -25,6 +25,14 @@ const $ = (id) => document.getElementById(id);
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/**
+ * iPhone/iPad: o iOS suspende o Web Audio em segundo plano. Para a música continuar
+ * com a tela bloqueada, lá o MP3 toca direto pelo <audio> (sem o filtro de "aquecimento").
+ * O volume fica com os botões do aparelho, porque o iOS não deixa a página mudá-lo.
+ */
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+if (IS_IOS) document.documentElement.classList.add("is-ios");
+
 function fmtPrice(value) {
   return "R$ " + value.toFixed(2).replace(".", ",");
 }
@@ -203,6 +211,7 @@ class TurntableAudio {
       warmth.connect(air);
       air.connect(this.master);
       try {
+        if (IS_IOS) throw new Error("iOS: MP3 direto pelo <audio>");
         this.mediaNode = this.ctx.createMediaElementSource(this.media);
         this.mediaNode.connect(warmth);
         this.media.volume = 1;
@@ -333,7 +342,7 @@ class TurntableAudio {
   setVolume(value) {
     this.volume = value;
     if (this.master) this.master.gain.setTargetAtTime(value, this.ctx.currentTime, 0.04);
-    else this.media.volume = value;
+    if (!this.mediaNode) this.media.volume = value;
   }
 
   seek(seconds) {
@@ -837,7 +846,92 @@ document.addEventListener("keydown", (event) => {
 
 /* ------------------------------ Media Session (tela de bloqueio / teclas de mídia) ------------------------------ */
 
+/** Capa pequena (data URL) para a notificação do Android. Fica em cache por disco. */
+const artworkCache = new Map();
+function albumArtwork(album) {
+  if (artworkCache.has(album.id)) return Promise.resolve(artworkCache.get(album.id));
+  return new Promise((resolve) => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const ctx = c.getContext("2d");
+    const finish = () => {
+      let url = "";
+      try { url = c.toDataURL("image/jpeg", 0.85); } catch (err) { /* sem capa */ }
+      artworkCache.set(album.id, url);
+      resolve(url);
+    };
+    if (album.coverUrl) {
+      const img = new Image();
+      img.onload = () => { ctx.drawImage(img, 0, 0, 256, 256); finish(); };
+      img.onerror = finish;
+      img.src = album.coverUrl;
+    } else {
+      const colors = (album.coverBg || "").match(/#[0-9a-f]{6}/gi) || ["#d97706", "#362213"];
+      const g = ctx.createLinearGradient(0, 0, 256, 256);
+      colors.forEach((col, i) => g.addColorStop(colors.length > 1 ? i / (colors.length - 1) : 0, col));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 256);
+      finish();
+    }
+  });
+}
+
+let nowPlayingTimer = 0;
+/** Conta ao app nativo o que está tocando (notificação e tela de bloqueio no Android). */
+function sendNowPlaying() {
+  if (!Native.hasNowPlaying) return;
+  clearTimeout(nowPlayingTimer);
+  nowPlayingTimer = setTimeout(async () => {
+    const a = state.activeAlbum;
+    if (!a) { Native.nowPlaying({ state: "none" }); return; }
+    const dur = audio.duration;
+    Native.nowPlaying({
+      state: state.isPlaying ? "playing" : "paused",
+      id: a.id,
+      title: a.title,
+      artist: a.artist,
+      position: audio.position,
+      duration: isFinite(dur) ? dur : 0,
+      rate: audio.mode === "mp3" ? audio.baseRate : 1,
+      seekable: audio.mode === "mp3",
+      artwork: await albumArtwork(a),
+    });
+  }, 60);
+}
+
+/** Comandos vindos do app nativo (notificação, fone de ouvido, tela de bloqueio). */
+window.vinylHavenMedia = (action, value) => {
+  if (action === "play") { if (!state.isPlaying) playTurntable(); }
+  else if (action === "pause" || action === "stop") { if (state.isPlaying) pauseTurntable(); }
+  else if (action === "toggle") $("playPauseBtn").click();
+  else if (action === "seek") { audio.seek(Number(value) || 0); kick(); sendNowPlaying(); }
+  else if (action === "skip") { audio.seek(audio.position + (Number(value) || 0)); kick(); sendNowPlaying(); }
+  return true;
+};
+
+/** Arquivo aberto em outro app ("Abrir com Vinyl Haven"): MP3 vira disco novo, .vinylhaven é importado. */
+window.vinylHavenOpenFile = async (url, name, mime) => {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const blob = await res.blob();
+    const file = new File([blob], name || "arquivo", { type: mime || blob.type || "" });
+    document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+    if (isBackupFile(file) || !isAudioFile(file)) {
+      const head = new TextDecoder().decode(new Uint8Array(await file.slice(0, 8).arrayBuffer()));
+      if (head === BACKUP_MAGIC) { importCollection(file); return true; }
+      if (!isAudioFile(file)) { showToast("Esse arquivo não é um áudio nem um backup do Vinyl Haven.", true); return false; }
+    }
+    openDiscModal(null, file);
+    return true;
+  } catch (err) {
+    showToast("Não consegui abrir o arquivo recebido.", true);
+    return false;
+  }
+};
+
 function updateMediaSession() {
+  sendNowPlaying();
   if (!("mediaSession" in navigator) || !state.activeAlbum) return;
   const a = state.activeAlbum;
   try {
@@ -1340,6 +1434,7 @@ async function deleteDisc(id) {
     state.activeAlbum = null;
     updateLabel(null);
     updateStatus();
+    sendNowPlaying();
     $("audioStatusText").textContent = "Aguardando um disco — suba seu MP3 ou escolha da estante";
     kick();
   }
@@ -1364,6 +1459,8 @@ async function deleteDisc(id) {
 })();
 
 // Se a duração não pôde ser lida no upload (comum no iOS), grava quando o disco tocar
+audio.media.addEventListener("seeked", () => sendNowPlaying());
+
 audio.media.addEventListener("durationchange", () => {
   const album = audio.album;
   const d = audio.media.duration;
