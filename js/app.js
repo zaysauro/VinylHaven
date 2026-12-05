@@ -1402,17 +1402,6 @@ async function updateCollectionBar() {
   $("exportBtn").disabled = n === 0;
 }
 
-function downloadBlob(blob, name) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-}
-
 /**
  * Formato .vinylhaven: "VHAVEN01" + tamanho do cabeçalho (uint32 LE) + cabeçalho JSON + dados.
  * Os arquivos (áudio, capas, fotos do estúdio) vão em sequência, sem cópia em memória.
@@ -1449,7 +1438,7 @@ function exportCollection() {
   new DataView(len.buffer).setUint32(0, header.length, true);
   const file = new Blob([enc.encode(BACKUP_MAGIC), len, header, ...parts], { type: "application/octet-stream" });
   const date = new Date().toISOString().slice(0, 10);
-  downloadBlob(file, `vinyl-haven-colecao-${date}${BACKUP_EXT}`);
+  Native.saveFile(file, `vinyl-haven-colecao-${date}${BACKUP_EXT}`);
   showToast(`Backup com ${discs.length} ${discs.length === 1 ? "disco" : "discos"} baixado (${fmtSize(file.size)}).`);
 }
 
@@ -1530,6 +1519,16 @@ $("importInput").addEventListener("change", (event) => {
   event.target.value = "";
   if (file) importCollection(file);
 });
+
+/* ------------------------------ Botão Voltar do Android ------------------------------ */
+
+/** Chamado pelo app Android. Fecha o que estiver aberto; devolve false se não havia nada. */
+window.vinylHavenBack = () => {
+  const dialogs = [...document.querySelectorAll("dialog[open]")];
+  if (dialogs.length) { dialogs[dialogs.length - 1].close(); return true; }
+  if (cartDrawer.classList.contains("is-open")) { closeCart(); return true; }
+  return false;
+};
 
 /* ------------------------------ Carrinho ------------------------------ */
 

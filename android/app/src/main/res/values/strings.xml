@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Vinyl Haven</string>
+    <string name="saved">Arquivo salvo</string>
+    <string name="save_failed">Não foi possível salvar o arquivo</string>
+    <string name="no_app">Nenhum app disponível para escolher arquivos</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancelar</string>
+</resources>

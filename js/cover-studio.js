@@ -698,14 +698,7 @@ const CoverStudio = (() => {
 
     $("studioDownloadBtn").addEventListener("click", async () => {
       const blob = await CoverArt.toBlob(design, 1400, "image/png");
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${(design.title || "capa").replace(/[^\w\-]+/g, "_")}.png`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      await Native.saveFile(blob, `${(design.title || "capa").replace(/[^\w\-]+/g, "_")}.png`);
     });
 
     $("studioApplyBtn").addEventListener("click", async () => {

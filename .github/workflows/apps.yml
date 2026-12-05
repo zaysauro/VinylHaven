@@ -1,0 +1,71 @@
+name: Apps (Android + iOS)
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Compilar APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Renomear
+        run: cp android/app/build/outputs/apk/release/app-release.apk VinylHaven.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VinylHaven-android
+          path: VinylHaven.apk
+
+  ios:
+    name: iOS app
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar para o simulador
+        run: |
+          xcodebuild -project ios/VinylHaven.xcodeproj -target VinylHaven \
+            -configuration Debug -sdk iphonesimulator \
+            CODE_SIGNING_ALLOWED=NO build
+      - name: Compilar para iPhone (sem assinatura)
+        run: |
+          xcodebuild -project ios/VinylHaven.xcodeproj -target VinylHaven \
+            -configuration Release -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          test -f ios/build/Release-iphoneos/VinylHaven.app/www/index.html
+          mkdir -p Payload
+          cp -R ios/build/Release-iphoneos/VinylHaven.app Payload/
+          zip -qr VinylHaven-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VinylHaven-ios
+          path: VinylHaven-unsigned.ipa
+
+  release:
+    name: Publicar versão
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Criar release com os apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" VinylHaven.apk VinylHaven-unsigned.ipa \
+            --repo "${GITHUB_REPOSITORY}" --title "Vinyl Haven ${GITHUB_REF_NAME}" --generate-notes
