@@ -217,7 +217,7 @@ async function uploadDisc(page, { title, studio = false, image = false } = {}) {
 
   console.log("Pontes dos apps (simuladas)");
 
-  for (const plat of ["android", "ios"]) {
+  for (const plat of ["android", "ios", "mac"]) {
     await test(`${plat}: salvar arquivo em pedaços chega byte a byte`, async () => {
       const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 } });
       const p = await open(ctx, {
@@ -237,6 +237,7 @@ async function uploadDisc(page, { title, studio = false, image = false } = {}) {
                 nowPlaying: (json) => window.__np.push(JSON.parse(json)),
               };
             } else {
+              if (plat === "mac") window.vinylHavenPlatform = "mac";
               window.webkit = { messageHandlers: { vinylHaven: { postMessage: (m) => {
                 if (m.action === "begin") store(m.id, "meta", { name: m.name, mime: m.mime });
                 else if (m.action === "append") store(m.id, "chunk", m.data);

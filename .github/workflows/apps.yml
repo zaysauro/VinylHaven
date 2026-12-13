@@ -1,4 +1,4 @@
-name: Testes e apps (site, Android e iOS)
+name: Testes e apps (site, Android, iOS e Mac)
 
 on:
   push:
@@ -69,10 +69,33 @@ jobs:
           name: VinylHaven-ios
           path: VinylHaven-unsigned.ipa
 
+  mac:
+    name: Mac app
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar (Apple Silicon + Intel, assinatura ad-hoc)
+        run: |
+          xcodebuild -project macos/VinylHaven.xcodeproj -target VinylHaven \
+            -configuration Release ONLY_ACTIVE_ARCH=NO build
+      - name: Conferir e compactar
+        run: |
+          APP="macos/build/Release/Vinyl Haven.app"
+          test -f "$APP/Contents/Resources/www/index.html"
+          test -f "$APP/Contents/Resources/www/fonts/cinzel.woff2"
+          lipo -archs "$APP/Contents/MacOS/Vinyl Haven"
+          codesign --verify --deep --strict "$APP"
+          codesign -dv "$APP" 2>&1 | grep -E 'Identifier|Signature'
+          ditto -c -k --sequesterRsrc --keepParent "$APP" VinylHaven-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VinylHaven-mac
+          path: VinylHaven-mac.zip
+
   release:
     name: Publicar versão
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [tests, android, ios]
+    needs: [tests, android, ios, mac]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -82,5 +105,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" VinylHaven.apk VinylHaven-unsigned.ipa \
+          gh release create "${GITHUB_REF_NAME}" VinylHaven.apk VinylHaven-unsigned.ipa VinylHaven-mac.zip \
             --repo "${GITHUB_REPOSITORY}" --title "Vinyl Haven ${GITHUB_REF_NAME}" --generate-notes

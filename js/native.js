@@ -4,7 +4,7 @@
    Native — ponte com os apps Android (WebView) e iOS (WKWebView).
    No navegador comum, salvar arquivo é um download normal.
    Dentro dos apps, os bytes são enviados em pedaços para o código nativo,
-   que abre "Salvar em…" (Android) ou a folha de compartilhamento (iOS).
+   que abre "Salvar em…" (Android e Mac) ou a folha de compartilhamento (iOS).
    ========================================================================== */
 
 const Native = (() => {
@@ -12,7 +12,8 @@ const Native = (() => {
   const ios = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.vinylHaven
     ? window.webkit.messageHandlers.vinylHaven
     : null;
-  const platform = android ? "android" : ios ? "ios" : "web";
+  // O app do Mac usa a mesma ponte do iOS e se identifica por window.vinylHavenPlatform
+  const platform = android ? "android" : ios ? (window.vinylHavenPlatform === "mac" ? "mac" : "ios") : "web";
   const CHUNK = 384 * 1024;
 
   if (platform !== "web") document.documentElement.classList.add("in-app", "in-app-" + platform);
