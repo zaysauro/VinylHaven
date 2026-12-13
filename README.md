@@ -74,7 +74,8 @@ The same turntable also ships as native apps that wrap the site, so your collect
 
 - **Download:** open the latest run of the *Testes e apps* workflow in the repository's **Actions** tab and download the `VinylHaven-mac` artifact (or the `VinylHaven-mac.zip` asset of a release). Unzip it and drag **Vinyl Haven.app** into **Applications**. macOS 13 or newer, Apple Silicon and Intel
 - **First launch:** the app is not notarized by Apple, so macOS blocks it the first time. Open it once, then go to *System Settings → Privacy & Security* and click **Open Anyway**. Or run `xattr -dr com.apple.quarantine "/Applications/Vinyl Haven.app"` in Terminal
-- **Build it yourself:** open `macos/VinylHaven.xcodeproj` in Xcode 16 or newer and press Run (no Apple account needed, it is signed ad hoc)
+- **One command with Xcode installed:** `bash macos/install.sh` builds the app, installs it in Applications, pins it to the Dock and opens it (outside the repository: `curl -fsSL https://raw.githubusercontent.com/zaysauro/VinylHaven/claude/relaxed-fermat-6b8blh/macos/install.sh | bash`)
+- **Or build it in Xcode:** open `macos/VinylHaven.xcodeproj` in Xcode 16 or newer and press Run (no Apple account needed, it is signed ad hoc)
 - AppKit + WKWebView. Native menus (⌘O upload a record, ⇧⌘I / ⇧⌘E import/export the collection, ⌘P play/pause, ⌘3 / ⌘4 RPM), the Mac's own Open and Save dialogs, drag MP3s from Finder onto the turntable, and "Open With → Vinyl Haven" or double-clicking a `.vinylhaven` backup. Closing the window hides the app and the music keeps playing; click the Dock icon to bring it back
 
 ### Automatic builds
